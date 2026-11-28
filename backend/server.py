@@ -69,6 +69,21 @@ def migrate_db():
                 ALTER TABLE match_player_stats
                 ADD COLUMN IF NOT EXISTS played BOOLEAN DEFAULT TRUE;
             """)
+            # Add stage and stage_round columns to matches if missing
+            cur.execute("""
+                ALTER TABLE matches
+                ADD COLUMN IF NOT EXISTS stage VARCHAR(30) DEFAULT 'REGULAR';
+            """)
+            cur.execute("""
+                ALTER TABLE matches
+                ADD COLUMN IF NOT EXISTS stage_round VARCHAR(50) DEFAULT 'Fase Regular';
+            """)
+            cur.execute("""
+                UPDATE matches SET stage = 'REGULAR' WHERE stage IS NULL;
+            """)
+            cur.execute("""
+                UPDATE matches SET stage_round = 'Fase Regular' WHERE stage_round IS NULL;
+            """)
             # Create app_users table for administrator authentication
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS app_users (
@@ -437,8 +452,8 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                 # 4. Programar partido
                 elif path == "/api/matches":
                     cur.execute(
-                        """INSERT INTO matches (tournament_id, round, home_team_id, away_team_id, home_score, away_score, quarters, status, match_date, match_time, venue)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
+                        """INSERT INTO matches (tournament_id, round, home_team_id, away_team_id, home_score, away_score, quarters, status, match_date, match_time, venue, stage, stage_round)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
                         (
                             payload.get("tournament_id", 1),
                             payload.get("round", 1),
@@ -450,7 +465,9 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                             payload.get("status", "SCHEDULED"),
                             payload.get("date", "2026-10-15"),
                             payload.get("time", "19:00"),
-                            payload.get("venue", "Cancha Principal")
+                            payload.get("venue", "Cancha Principal"),
+                            payload.get("stage", "REGULAR"),
+                            payload.get("stage_round", "Fase Regular")
                         )
                     )
                     match_id = cur.fetchone()["id"]
@@ -470,7 +487,9 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                                away_team_id = %s,
                                match_date = %s,
                                match_time = %s,
-                               venue = %s
+                               venue = %s,
+                               stage = %s,
+                               stage_round = %s
                            WHERE id = %s
                            RETURNING id;""",
                         (
@@ -480,6 +499,8 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                             payload.get("date", "2026-10-15"),
                             payload.get("time", "19:00"),
                             payload.get("venue", "Cancha Principal"),
+                            payload.get("stage", "REGULAR"),
+                            payload.get("stage_round", "Fase Regular"),
                             match_id
                         )
                     )
@@ -522,8 +543,8 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                     inserted_ids = []
                     for m in matches:
                         cur.execute(
-                            """INSERT INTO matches (tournament_id, round, home_team_id, away_team_id, home_score, away_score, quarters, status, match_date, match_time, venue)
-                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
+                            """INSERT INTO matches (tournament_id, round, home_team_id, away_team_id, home_score, away_score, quarters, status, match_date, match_time, venue, stage, stage_round)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
                             (
                                 tournament_id,
                                 m["round"],
@@ -535,7 +556,9 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                                 m.get("status", "SCHEDULED"),
                                 m.get("date", "2026-10-15"),
                                 m.get("time", "19:00"),
-                                m.get("venue", "Cancha Principal")
+                                m.get("venue", "Cancha Principal"),
+                                m.get("stage", "REGULAR"),
+                                m.get("stage_round", "Fase Regular")
                             )
                         )
                         inserted_ids.append(cur.fetchone()["id"])

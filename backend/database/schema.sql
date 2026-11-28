@@ -57,6 +57,8 @@ CREATE TABLE matches (
     match_date DATE,
     match_time TIME,
     venue VARCHAR(120) DEFAULT 'Cancha Principal',
+    stage VARCHAR(30) DEFAULT 'REGULAR', -- 'REGULAR', 'PLAYOFFS'
+    stage_round VARCHAR(50) DEFAULT 'Fase Regular', -- 'Fase Regular', 'Semifinal 1', 'Semifinal 2', 'Gran Final', 'Tercer Puesto'
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

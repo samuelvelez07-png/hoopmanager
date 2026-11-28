@@ -4,6 +4,40 @@ Este documento registra de forma cronológica todas las modificaciones, adicione
 
 ---
 
+## [2026-11-28] - Inicio de Playoffs (4 Clasificados) y Separación de Estadísticas (Regular vs Playoffs)
+- **Descripción**: Se implementó el sistema completo para concluir la Fase Regular y dar inicio a la fase de Playoffs eliminatoria con los 4 mejores equipos clasificados, asegurando la separación estricta de estadísticas y posiciones:
+  1. **Inicio de Playoffs con 4 Clasificados (`Final Four`)**:
+     - Botón destacado `🏆 Iniciar Playoffs (4 Clasificados)` en la pestaña de Partidos & Fixture.
+     - Cálculo automático de los 4 mejores equipos de la Fase Regular según puntos, diferencia de anotación y criterio de desempate.
+     - Generación de Semifinales con el emparejamiento reglamentario:
+       - **Semifinal 1**: 1° Lugar (Costa Mar) vs 4° Lugar (Caleta).
+       - **Semifinal 2**: 2° Lugar (Melissa) vs 3° Lugar (Benjamin).
+     - Componente visual interactivo **Cuadro de Playoffs (Bracket)** que muestra los cruces de Semifinales, marcadores en tiempo real, estados de partido y botón directo para programar la **Gran Final** cuando concluyan ambas semifinales.
+  2. **Separación de Estadísticas de Jugadores (`Fase Regular`, `Playoffs`, `Toda la Temporada`)**:
+     - Barra selectora de fase en la pestaña de Estadísticas (`btn-stats-phase-regular`, `btn-stats-phase-playoffs`, `btn-stats-phase-all`) con distintivo del modo actual.
+     - Las estadísticas individuales (puntos, rebotes, asistencias, faltas personales y promedios) se filtran de forma independiente según la fase seleccionada.
+     - Estado visual vacío informativo cuando se selecciona la fase de Playoffs y aún no se han disputado encuentros eliminatorios.
+     - Exportaciones oficiales a CSV y PDF (`exportConsolidatedStatsCSV`, `exportCategoryStatsCSV`, `exportAllStatsCSV`, `exportStatsLeaderboardPDF`, `exportCategoryStatsPDF`) adaptadas para incluir el filtro de fase activo y reflejarlo en los encabezados, tablas y nombres de archivo.
+  3. **Preservación de la Tabla de Posiciones de Fase Regular**:
+     - `store.getStandings('REGULAR')` aísla los resultados de fase regular para que los partidos de playoffs no alteren la clasificación histórica de la temporada regular.
+     - Insignias visuales en la tabla de posiciones: distintivo verde `PLAYOFFS` para los 4 clasificados y distintivo tenue `ELIMINADO` para los equipos de los puestos 5° y 6°.
+  4. **Filtros y Badges en Partidos & Fixture**:
+     - Píldoras de filtro en la vista de partidos: `Todos (N)`, `🏀 Fase Regular (N)` y `🏆 Playoffs (N)`.
+     - Insignia dorada `🏆 Semifinal 1 (1° vs 4°)`, `🏆 Semifinal 2 (2° vs 3°)` o `🏆 Gran Final` en las tarjetas de partido correspondientes a playoffs.
+     - Modales de programación y edición de partidos actualizados con selectores de etapa (`Fase Regular` vs `Playoffs`) y ronda eliminatoria.
+  5. **Esquema de Base de Datos y Backend PostgreSQL**:
+     - Columnas agregadas a la tabla `matches`: `stage VARCHAR(30) DEFAULT 'REGULAR'` y `stage_round VARCHAR(50) DEFAULT 'Fase Regular'`.
+     - Endpoints de creación, edición y carga masiva de partidos (`POST /api/matches`, `POST /api/matches/update`, `POST /api/matches/batch`) actualizados con soporte completo de etapa.
+- **Archivos Modificados**:
+  - `[MODIFICADO]` [`backend/database/schema.sql`](file:///home/ubuntu/Documents/SM/backend/database/schema.sql) - Agregadas columnas `stage` y `stage_round`.
+  - `[MODIFICADO]` [`backend/server.py`](file:///home/ubuntu/Documents/SM/backend/server.py) - Migración automática de DB y persistencia de etapa en endpoints de partidos.
+  - `[MODIFICADO]` [`frontend/index.html`](file:///home/ubuntu/Documents/SM/frontend/index.html) e [`index.html`](file:///home/ubuntu/Documents/SM/index.html) - Botón de playoffs, bracket area, filtros de partidos, selector de fase de estadísticas y campos en modales.
+  - `[MODIFICADO]` [`frontend/app.js`](file:///home/ubuntu/Documents/SM/frontend/app.js) y [`app.js`](file:///home/ubuntu/Documents/SM/app.js) - Métodos `generatePlayoffsForActiveTournament`, `generateFinalMatchForActiveTournament`, bracket visual, filtros de fase en `getStandings` y `getLeaders`, y reportes CSV/PDF.
+  - `[MODIFICADO]` [`BITACORA.md`](file:///home/ubuntu/Documents/SM/BITACORA.md) - Registro cronológico.
+- **Estado de Verificación**: Pruebas automáticas con Chromium headless CDP (`test_playoffs_flow.py`) validando renderizado de tabla de posiciones con clasificados, generación de semifinales de playoffs en PostgreSQL, bracket interactivo, filtros de partidos y separación de estadísticas entre fase regular y playoffs.
+
+---
+
 ## [2026-11-20] - Modificación y Eliminación de Partidos Programados
 - **Descripción**: Se implementó la capacidad completa de modificar y eliminar partidos directamente desde la interfaz del sistema, permitiendo corregir asignaciones erróneas de equipos, jornadas, fechas u horarios:
   1. **Modal de Edición de Partidos (`#modal-match-edit`)**:

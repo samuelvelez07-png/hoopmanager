@@ -204,6 +204,8 @@ class Store {
             date: m.match_date,
             time: m.match_time,
             venue: m.venue,
+            stage: m.stage || 'REGULAR',
+            stageRound: m.stage_round || (m.stage === 'PLAYOFFS' ? 'Playoffs' : 'Fase Regular'),
             playerStats: {}
           }));
 
@@ -394,7 +396,9 @@ class Store {
             away_team_id: aTeam.dbId,
             date: updatedData.date,
             time: updatedData.time,
-            venue: updatedData.venue
+            venue: updatedData.venue,
+            stage: updatedData.stage || 'REGULAR',
+            stage_round: updatedData.stageRound || 'Fase Regular'
           })
         });
         if (!res.ok) {
@@ -413,6 +417,8 @@ class Store {
     match.date = updatedData.date;
     match.time = updatedData.time;
     match.venue = updatedData.venue;
+    match.stage = updatedData.stage || 'REGULAR';
+    match.stageRound = updatedData.stageRound || (match.stage === 'PLAYOFFS' ? 'Playoffs' : 'Fase Regular');
 
     this.save();
     render();
@@ -447,10 +453,13 @@ class Store {
     showToastNotification('🗑️ Partido eliminado exitosamente');
   }
 
-  getStandings() {
+  getStandings(stage = 'REGULAR') {
     const activeTourney = this.getActiveTournament();
     const activeTeams = this.getActiveTeams();
-    const activeMatches = this.getActiveMatches();
+    const activeMatches = this.matches.filter(m => 
+      m.tournamentId === this.activeTournamentId &&
+      (stage === 'ALL' ? true : (m.stage || 'REGULAR') === stage)
+    );
 
     const map = {};
     activeTeams.forEach(t => {
@@ -508,11 +517,15 @@ class Store {
     return standings;
   }
 
-  getLeaders() {
+  getLeaders(stage = null) {
     const activeTeams = this.getActiveTeams();
     const activeTeamIds = new Set(activeTeams.map(t => t.id));
     const activePlayers = this.players.filter(p => activeTeamIds.has(p.teamId));
-    const activeMatches = this.getActiveMatches();
+    const activeMatches = this.matches.filter(m => {
+      if (m.tournamentId !== this.activeTournamentId) return false;
+      if (!stage || stage === 'ALL') return true;
+      return (m.stage || 'REGULAR') === stage;
+    });
 
     const teamMap = {};
     activeTeams.forEach(t => teamMap[t.id] = t);
@@ -651,6 +664,207 @@ class Store {
     this.matches = this.matches.filter(m => m.tournamentId !== this.activeTournamentId).concat(generated);
     this.save();
   }
+
+  // Generar Playoffs con los 4 clasificados (1° vs 4° y 2° vs 3°)
+  async generatePlayoffsForActiveTournament() {
+    const activeTeams = this.getActiveTeams();
+    if (activeTeams.length < 4) {
+      alert('Se necesitan al menos 4 equipos inscritos en este torneo para iniciar los playoffs.');
+      return;
+    }
+
+    // 1. Obtener los 4 mejores clasificados de la Fase Regular
+    const regularStandings = this.getStandings('REGULAR');
+    if (regularStandings.length < 4) {
+      alert('No se pudo determinar la clasificación de los 4 equipos para playoffs.');
+      return;
+    }
+
+    const t1 = this.teams.find(t => t.id === regularStandings[0].teamId);
+    const t2 = this.teams.find(t => t.id === regularStandings[1].teamId);
+    const t3 = this.teams.find(t => t.id === regularStandings[2].teamId);
+    const t4 = this.teams.find(t => t.id === regularStandings[3].teamId);
+
+    if (!t1 || !t2 || !t3 || !t4) {
+      alert('Error localizando los equipos clasificados en el torneo.');
+      return;
+    }
+
+    // Comprobar si ya existen partidos de playoffs
+    const existingPlayoffs = this.matches.filter(m => m.tournamentId === this.activeTournamentId && (m.stage || 'REGULAR') === 'PLAYOFFS');
+    if (existingPlayoffs.length > 0) {
+      if (!confirm(`Ya existen ${existingPlayoffs.length} partido(s) de Playoffs en este torneo.\n\n¿Deseas volver a generar los cruces de Semifinales?`)) {
+        return;
+      }
+    }
+
+    const message = `🏆 ¡Clasificación de Fase Regular Concluida!\n\nLos 4 mejores equipos clasificados son:\n1° ${t1.name}\n2° ${t2.name}\n3° ${t3.name}\n4° ${t4.name}\n\nSe programarán los siguientes cruces de Semifinales:\n• Semifinal 1: ${t1.name} (1°) vs ${t4.name} (4°)\n• Semifinal 2: ${t2.name} (2°) vs ${t3.name} (3°)\n\n¿Deseas iniciar los Playoffs ahora?`;
+    if (!confirm(message)) {
+      return;
+    }
+
+    const regularMatches = this.matches.filter(m => m.tournamentId === this.activeTournamentId && (m.stage || 'REGULAR') !== 'PLAYOFFS');
+    const maxRound = regularMatches.reduce((max, m) => Math.max(max, m.round || 0), 0);
+    const sfRound = maxRound + 1;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+
+    const sf1 = {
+      id: `match_${this.activeTournamentId}_playoff_sf1_${Date.now()}`,
+      tournamentId: this.activeTournamentId,
+      round: sfRound,
+      homeTeamId: t1.id,
+      awayTeamId: t4.id,
+      homeScore: 0,
+      awayScore: 0,
+      quarters: { q1: { home: 0, away: 0 }, q2: { home: 0, away: 0 }, q3: { home: 0, away: 0 }, q4: { home: 0, away: 0 }, ot: { home: 0, away: 0 } },
+      status: 'SCHEDULED',
+      date: todayStr,
+      time: '19:00',
+      venue: 'Cancha Principal',
+      stage: 'PLAYOFFS',
+      stageRound: 'Semifinal 1 (1° vs 4°)'
+    };
+
+    const sf2 = {
+      id: `match_${this.activeTournamentId}_playoff_sf2_${Date.now() + 1}`,
+      tournamentId: this.activeTournamentId,
+      round: sfRound,
+      homeTeamId: t2.id,
+      awayTeamId: t3.id,
+      homeScore: 0,
+      awayScore: 0,
+      quarters: { q1: { home: 0, away: 0 }, q2: { home: 0, away: 0 }, q3: { home: 0, away: 0 }, q4: { home: 0, away: 0 }, ot: { home: 0, away: 0 } },
+      status: 'SCHEDULED',
+      date: tomorrowStr,
+      time: '20:30',
+      venue: 'Cancha Principal',
+      stage: 'PLAYOFFS',
+      stageRound: 'Semifinal 2 (2° vs 3°)'
+    };
+
+    // Si había playoffs anteriores y el usuario confirmó regenerar, los removemos
+    this.matches = this.matches.filter(m => !(m.tournamentId === this.activeTournamentId && (m.stage || 'REGULAR') === 'PLAYOFFS'));
+
+    // Guardar en PostgreSQL
+    for (const sf of [sf1, sf2]) {
+      const hTeam = this.teams.find(t => t.id === sf.homeTeamId);
+      const aTeam = this.teams.find(t => t.id === sf.awayTeamId);
+      if (hTeam?.dbId && aTeam?.dbId) {
+        try {
+          const res = await fetch('/api/matches', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tournament_id: this.activeTournamentId,
+              round: sf.round,
+              home_team_id: hTeam.dbId,
+              away_team_id: aTeam.dbId,
+              date: sf.date,
+              time: sf.time,
+              venue: sf.venue,
+              stage: sf.stage,
+              stage_round: sf.stageRound
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            sf.dbId = data.id;
+          }
+        } catch (e) {
+          console.log('Error al guardar cruce de playoff en DB:', e);
+        }
+      }
+      this.matches.push(sf);
+    }
+
+    this.save();
+    activeMatchesFilter = 'PLAYOFFS';
+    render();
+    showToastNotification('🏆 ¡Playoffs iniciados! Cruces de Semifinales generados con éxito.');
+  }
+
+  // Programar la Gran Final con los ganadores de Semifinales
+  async generateFinalMatchForActiveTournament() {
+    const playoffMatches = this.matches.filter(m => m.tournamentId === this.activeTournamentId && (m.stage || 'REGULAR') === 'PLAYOFFS');
+    const sf1 = playoffMatches.find(m => (m.stageRound || '').includes('Semifinal 1'));
+    const sf2 = playoffMatches.find(m => (m.stageRound || '').includes('Semifinal 2'));
+
+    if (!sf1 || !sf2) {
+      alert('Primero debes generar las Semifinales.');
+      return;
+    }
+
+    if (sf1.status !== 'FINISHED' || sf2.status !== 'FINISHED') {
+      alert('Ambas semifinales deben estar FINALIZADAS para determinar qué equipos avanzan a la Gran Final.');
+      return;
+    }
+
+    const winnerSf1Id = sf1.homeScore > sf1.awayScore ? sf1.homeTeamId : sf1.awayTeamId;
+    const winnerSf2Id = sf2.homeScore > sf2.awayScore ? sf2.homeTeamId : sf2.awayTeamId;
+
+    const w1 = this.teams.find(t => t.id === winnerSf1Id);
+    const w2 = this.teams.find(t => t.id === winnerSf2Id);
+
+    const existingFinal = playoffMatches.find(m => (m.stageRound || '').includes('Gran Final'));
+    if (existingFinal) {
+      alert('La Gran Final ya se encuentra programada.');
+      return;
+    }
+
+    const finalRound = Math.max(sf1.round || 1, sf2.round || 1) + 1;
+    const dateStr = new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
+
+    const finalMatch = {
+      id: `match_${this.activeTournamentId}_playoff_final_${Date.now()}`,
+      tournamentId: this.activeTournamentId,
+      round: finalRound,
+      homeTeamId: w1.id,
+      awayTeamId: w2.id,
+      homeScore: 0,
+      awayScore: 0,
+      quarters: { q1: { home: 0, away: 0 }, q2: { home: 0, away: 0 }, q3: { home: 0, away: 0 }, q4: { home: 0, away: 0 }, ot: { home: 0, away: 0 } },
+      status: 'SCHEDULED',
+      date: dateStr,
+      time: '20:00',
+      venue: 'Cancha Principal - Gran Final',
+      stage: 'PLAYOFFS',
+      stageRound: 'Gran Final'
+    };
+
+    if (w1?.dbId && w2?.dbId) {
+      try {
+        const res = await fetch('/api/matches', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tournament_id: this.activeTournamentId,
+            round: finalMatch.round,
+            home_team_id: w1.dbId,
+            away_team_id: w2.dbId,
+            date: finalMatch.date,
+            time: finalMatch.time,
+            venue: finalMatch.venue,
+            stage: finalMatch.stage,
+            stage_round: finalMatch.stageRound
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          finalMatch.dbId = data.id;
+        }
+      } catch (e) {
+        console.log('Error creating Final match in PostgreSQL:', e);
+      }
+    }
+
+    this.matches.push(finalMatch);
+    this.save();
+    activeMatchesFilter = 'PLAYOFFS';
+    render();
+    showToastNotification(`🏆 ¡Gran Final Programada: ${w1.name} vs ${w2.name}!`);
+  }
 }
 
 const store = new Store();
@@ -662,6 +876,9 @@ let editSelectedEmoji = '🏀';
 let activeModalRoster = [];
 let editModalRoster = [];
 let currentEditingTeamId = null;
+
+let activeMatchesFilter = 'ALL'; // 'ALL', 'REGULAR', 'PLAYOFFS'
+let activeStatsPhase = 'REGULAR'; // 'REGULAR', 'PLAYOFFS', 'ALL'
 
 let isAppInitialized = false;
 
@@ -680,12 +897,22 @@ function initApp() {
 }
 
 function setupNavigation() {
+window.switchTab = function(tabName) {
+  activeTab = tabName;
+  document.querySelectorAll('[data-tab]').forEach(b => {
+    if (b.getAttribute('data-tab') === tabName) {
+      b.classList.add('btn-active');
+    } else {
+      b.classList.remove('btn-active');
+    }
+  });
+  render();
+};
+
   document.querySelectorAll('[data-tab]').forEach(btn => {
     btn.addEventListener('click', (e) => {
-      activeTab = e.currentTarget.getAttribute('data-tab');
-      document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('btn-active'));
-      e.currentTarget.classList.add('btn-active');
-      render();
+      const tab = e.currentTarget.getAttribute('data-tab');
+      window.switchTab(tab);
     });
   });
 
@@ -700,7 +927,19 @@ function setupNavigation() {
   document.getElementById('dash-btn-create-match')?.addEventListener('click', () => openModalNewMatch());
   document.getElementById('btn-add-team-full')?.addEventListener('click', () => openModalTeamRoster());
   document.getElementById('btn-add-match')?.addEventListener('click', () => openModalNewMatch());
+  document.getElementById('btn-start-playoffs')?.addEventListener('click', () => store.generatePlayoffsForActiveTournament());
 }
+
+window.setMatchesFilter = function(filter) {
+  activeMatchesFilter = filter;
+  renderMatches();
+};
+
+window.setStatsPhase = function(phase) {
+  activeStatsPhase = phase;
+  renderStats();
+};
+
 
 function setupTournamentSelector() {
   const sel = document.getElementById('select-active-tournament');
@@ -843,6 +1082,8 @@ function setupModals() {
     const date = document.getElementById('match-date').value || new Date().toISOString().split('T')[0];
     const time = document.getElementById('match-time').value || '19:00';
     const venue = document.getElementById('match-venue').value || 'Cancha Principal';
+    const stage = document.getElementById('match-stage')?.value || 'REGULAR';
+    const stageRound = document.getElementById('match-stage-round')?.value || (stage === 'PLAYOFFS' ? 'Playoffs' : 'Fase Regular');
 
     const hTeam = store.teams.find(t => t.id === homeId);
     const aTeam = store.teams.find(t => t.id === awayId);
@@ -859,7 +1100,9 @@ function setupModals() {
       status: 'SCHEDULED',
       date,
       time,
-      venue
+      venue,
+      stage,
+      stageRound
     };
 
     if (hTeam?.dbId && aTeam?.dbId) {
@@ -874,7 +1117,9 @@ function setupModals() {
             away_team_id: aTeam.dbId,
             date,
             time,
-            venue
+            venue,
+            stage,
+            stage_round: stageRound
           })
         });
         if (res.ok) {
@@ -907,6 +1152,8 @@ function setupModals() {
     const date = document.getElementById('edit-match-date').value;
     const time = document.getElementById('edit-match-time').value;
     const venue = document.getElementById('edit-match-venue').value;
+    const stage = document.getElementById('edit-match-stage')?.value || 'REGULAR';
+    const stageRound = document.getElementById('edit-match-stage-round')?.value || (stage === 'PLAYOFFS' ? 'Playoffs' : 'Fase Regular');
 
     await store.updateMatch(matchId, {
       homeTeamId: homeId,
@@ -914,7 +1161,9 @@ function setupModals() {
       round,
       date,
       time,
-      venue
+      venue,
+      stage,
+      stageRound
     });
 
     closeModal('modal-match-edit');
@@ -1125,6 +1374,11 @@ function openModalNewMatch() {
   }
 
   document.getElementById('match-date').value = new Date().toISOString().split('T')[0];
+  const stageEl = document.getElementById('match-stage');
+  if (stageEl) stageEl.value = 'REGULAR';
+  const stageRoundEl = document.getElementById('match-stage-round');
+  if (stageRoundEl) stageRoundEl.value = 'Fase Regular';
+
   openModal('modal-match-new');
 }
 
@@ -1149,6 +1403,11 @@ window.openEditMatchModal = function(matchId) {
   document.getElementById('edit-match-date').value = dateVal;
   document.getElementById('edit-match-time').value = match.time ? match.time.slice(0, 5) : '19:00';
   document.getElementById('edit-match-venue').value = match.venue || 'Cancha Principal';
+
+  const editStageEl = document.getElementById('edit-match-stage');
+  if (editStageEl) editStageEl.value = match.stage || 'REGULAR';
+  const editStageRoundEl = document.getElementById('edit-match-stage-round');
+  if (editStageRoundEl) editStageRoundEl.value = match.stageRound || (match.stage === 'PLAYOFFS' ? 'Playoffs' : 'Fase Regular');
 
   openModal('modal-match-edit');
 };
@@ -1236,7 +1495,7 @@ function renderDashboard() {
 }
 
 function renderStandings() {
-  const standings = store.getStandings();
+  const standings = store.getStandings('REGULAR');
   const tourney = store.getActiveTournament();
   const isDiff = (tourney.tie_breaker_type || 'diff') === 'diff';
 
@@ -1254,8 +1513,13 @@ function renderStandings() {
     tbody.innerHTML = standings.length === 0
       ? '<tr><td colspan="10" style="text-align:center; color:var(--text-muted); padding:2rem;">Sin estadísticas para este torneo aún. Inscribe equipos y programa partidos.</td></tr>'
       : standings.map((item, idx) => `
-        <tr style="${idx < 4 ? 'background: rgba(16, 185, 129, 0.03); border-left: 4px solid #10b981;' : ''}">
-          <td><span class="badge ${idx === 0 ? 'badge-win' : idx < 4 ? 'badge-orange' : 'badge-pending'}">#${idx + 1}</span></td>
+        <tr style="${idx < 4 ? 'background: rgba(16, 185, 129, 0.04); border-left: 4px solid #10b981;' : 'border-left: 4px solid transparent;'}">
+          <td>
+            <div style="display:flex; align-items:center; gap:0.4rem;">
+              <span class="badge ${idx === 0 ? 'badge-win' : idx < 4 ? 'badge-orange' : 'badge-pending'}">#${idx + 1}</span>
+              ${idx < 4 ? '<span class="badge" style="background:rgba(16,185,129,0.2); color:#10b981; font-size:0.7rem; font-weight:800; border:1px solid rgba(16,185,129,0.3);">PLAYOFFS</span>' : '<span class="badge" style="background:rgba(148,163,184,0.1); color:#94a3b8; font-size:0.7rem; font-weight:700;">ELIMINADO</span>'}
+            </div>
+          </td>
           <td style="font-weight:700; font-size:1rem;">${item.logo} ${item.name} <small style="color:var(--text-muted);">(${item.shortName})</small></td>
           <td style="text-align:center;">${item.played}</td>
           <td style="text-align:center; color:var(--status-win); font-weight:800;">${item.won}</td>
@@ -1270,11 +1534,194 @@ function renderStandings() {
   }
 }
 
+function renderPlayoffsBracket(playoffMatches, regularMatches) {
+  const container = document.getElementById('playoffs-bracket-area');
+  if (!container) return;
+
+  const regularStandings = store.getStandings('REGULAR');
+  const regularFinished = regularMatches.length > 0 && regularMatches.every(m => m.status === 'FINISHED');
+
+  if (playoffMatches.length === 0) {
+    if (regularFinished && regularStandings.length >= 4) {
+      const t1 = store.teams.find(t => t.id === regularStandings[0].teamId);
+      const t2 = store.teams.find(t => t.id === regularStandings[1].teamId);
+      const t3 = store.teams.find(t => t.id === regularStandings[2].teamId);
+      const t4 = store.teams.find(t => t.id === regularStandings[3].teamId);
+
+      container.innerHTML = `
+        <div class="glass-card" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.05) 100%); border: 2px solid rgba(245, 158, 11, 0.4); padding: 1.5rem; border-radius: 12px; margin-bottom: 1.5rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+            <div>
+              <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+                <span style="font-size:1.6rem;">🏆</span>
+                <h3 style="font-size:1.3rem; font-weight:800; margin:0; color:#f59e0b;">¡Fase Regular Concluida! 4 Equipos Clasificados</h3>
+              </div>
+              <p style="color:var(--text-secondary); margin:0; font-size:0.95rem;">
+                Clasificados: <strong>1° ${t1?.name || ''}</strong>, <strong>2° ${t2?.name || ''}</strong>, <strong>3° ${t3?.name || ''}</strong> y <strong>4° ${t4?.name || ''}</strong>. Todo listo para disputar el título de campeón.
+              </p>
+            </div>
+            <button class="btn btn-primary" style="font-weight:800; background:linear-gradient(135deg, #f59e0b, #d97706); border:none; box-shadow:0 4px 15px rgba(245, 158, 11, 0.4); padding:0.75rem 1.5rem;" onclick="store.generatePlayoffsForActiveTournament()">
+              🚀 Iniciar Playoffs Ahora (Semifinales)
+            </button>
+          </div>
+        </div>
+      `;
+      container.classList.remove('hidden');
+    } else {
+      container.innerHTML = '';
+      container.classList.add('hidden');
+    }
+    return;
+  }
+
+  // Si el usuario filtró exclusivamente por Fase Regular, ocultamos el bracket visual para mantener el foco
+  if (activeMatchesFilter === 'REGULAR') {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+
+  const sf1 = playoffMatches.find(m => (m.stageRound || '').includes('Semifinal 1')) || null;
+  const sf2 = playoffMatches.find(m => (m.stageRound || '').includes('Semifinal 2')) || null;
+  const finalMatch = playoffMatches.find(m => (m.stageRound || '').includes('Gran Final')) || null;
+
+  const bothSfFinished = sf1 && sf2 && sf1.status === 'FINISHED' && sf2.status === 'FINISHED';
+
+  const renderBracketMatchCard = (m, defaultTitle) => {
+    if (!m) {
+      return `
+        <div style="background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(148, 163, 184, 0.3); border-radius: 10px; padding: 1rem; text-align: center;">
+          <div style="font-weight: 700; color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.5rem;">${defaultTitle}</div>
+          <div style="color: var(--text-secondary); font-size: 0.85rem; font-style: italic;">Por definir</div>
+        </div>
+      `;
+    }
+
+    const home = store.teams.find(t => t.id === m.homeTeamId);
+    const away = store.teams.find(t => t.id === m.awayTeamId);
+    const isFinished = m.status === 'FINISHED';
+    const homeWon = isFinished && m.homeScore > m.awayScore;
+    const awayWon = isFinished && m.awayScore > m.homeScore;
+
+    return `
+      <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 10px; padding: 0.85rem 1rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; font-size:0.75rem; border-bottom:1px solid rgba(255,255,255,0.06); padding-bottom:0.3rem;">
+          <strong style="color:#f59e0b;">${m.stageRound || defaultTitle}</strong>
+          <span class="badge ${isFinished ? 'badge-win' : 'badge-pending'}" style="font-size:0.65rem; padding:0.15rem 0.4rem;">${isFinished ? 'Finalizado' : 'Programado'}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.4rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; ${homeWon ? 'font-weight:900; color:#10b981;' : isFinished ? 'color:var(--text-muted);' : 'font-weight:700;'}">
+            <span style="font-size:0.9rem;">${home?.logo || '🏀'} ${home?.name || 'Local'}</span>
+            <span style="font-size:1rem; font-weight:800; min-width:24px; text-align:right;">${isFinished ? m.homeScore : '-'}</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; ${awayWon ? 'font-weight:900; color:#10b981;' : isFinished ? 'color:var(--text-muted);' : 'font-weight:700;'}">
+            <span style="font-size:0.9rem;">${away?.logo || '🏀'} ${away?.name || 'Visitante'}</span>
+            <span style="font-size:1rem; font-weight:800; min-width:24px; text-align:right;">${isFinished ? m.awayScore : '-'}</span>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.6rem; padding-top:0.4rem; border-top:1px solid rgba(255,255,255,0.06); font-size:0.75rem;">
+          <span style="color:var(--text-muted);">${m.date || ''} • ${m.time || ''} hs</span>
+          <button class="btn btn-accent btn-sm" style="padding:0.2rem 0.5rem; font-size:0.75rem;" onclick="openMatchConsole('${m.id}')">
+            ${isFinished ? 'Ver Planilla' : 'Consola'}
+          </button>
+        </div>
+      </div>
+    `;
+  };
+
+  container.innerHTML = `
+    <div class="glass-card" style="background: linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.9) 100%); border: 1px solid rgba(245, 158, 11, 0.3); padding: 1.5rem; border-radius: 12px; margin-bottom: 1.5rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.75rem;">
+        <div>
+          <h3 style="font-size:1.25rem; font-weight:800; margin:0; display:flex; align-items:center; gap:0.5rem; color:#f59e0b;">
+            <span>🏆</span> Cuadro de Playoffs — Final Four (4 Clasificados)
+          </h3>
+          <small style="color:var(--text-secondary);">Fase eliminatoria por el campeonato oficial</small>
+        </div>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+          ${bothSfFinished && !finalMatch ? `
+            <button class="btn btn-primary btn-sm" style="background:linear-gradient(135deg, #f59e0b, #ea580c); border:none; font-weight:800;" onclick="store.generateFinalMatchForActiveTournament()">
+              ⭐ Programar Gran Final Ahora
+            </button>
+          ` : ''}
+          <button class="btn btn-secondary btn-sm" onclick="store.generatePlayoffsForActiveTournament()" title="Volver a calcular cruces de semifinales según la tabla de fase regular">
+            🔄 Regenerar Cruces
+          </button>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1.25rem; align-items:center;">
+        <!-- Columna Semifinales -->
+        <div style="display:flex; flex-direction:column; gap:1rem;">
+          <div style="font-size:0.85rem; font-weight:800; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:0.4rem;">
+            <span>🥊</span> SEMIFINALES
+          </div>
+          ${renderBracketMatchCard(sf1, 'Semifinal 1 (1° vs 4°)')}
+          ${renderBracketMatchCard(sf2, 'Semifinal 2 (2° vs 3°)')}
+        </div>
+
+        <!-- Columna Gran Final -->
+        <div style="display:flex; flex-direction:column; gap:1rem;">
+          <div style="font-size:0.85rem; font-weight:800; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:0.4rem;">
+            <span>👑</span> GRAN FINAL POR EL CAMPEONATO
+          </div>
+          ${finalMatch ? renderBracketMatchCard(finalMatch, 'Gran Final') : `
+            <div style="background: rgba(15, 23, 42, 0.6); border: 2px dashed rgba(245, 158, 11, 0.4); border-radius: 10px; padding: 1.8rem 1rem; text-align: center;">
+              <div style="font-size:2rem; margin-bottom:0.5rem;">🏆</div>
+              <div style="font-weight: 800; color: #f59e0b; font-size: 1rem; margin-bottom: 0.3rem;">Gran Final</div>
+              <div style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom:0.75rem;">
+                ${bothSfFinished ? '¡Semifinales concluidas! Lista para programar.' : 'Esperando los ganadores de Semifinal 1 y Semifinal 2.'}
+              </div>
+              ${bothSfFinished ? `
+                <button class="btn btn-primary btn-sm" onclick="store.generateFinalMatchForActiveTournament()" style="background:linear-gradient(135deg, #f59e0b, #d97706); border:none; font-weight:800;">
+                  Programar Gran Final
+                </button>
+              ` : ''}
+            </div>
+          `}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderMatches() {
   const container = document.getElementById('matches-grid');
   if (!container) return;
 
-  const activeMatches = store.getActiveMatches();
+  const allActiveMatches = store.getActiveMatches();
+  const regularMatches = allActiveMatches.filter(m => (m.stage || 'REGULAR') === 'REGULAR');
+  const playoffMatches = allActiveMatches.filter(m => (m.stage || 'REGULAR') === 'PLAYOFFS');
+
+  // Actualizar contadores en las pestañas de filtro
+  const countAllEl = document.getElementById('count-matches-all');
+  const countRegEl = document.getElementById('count-matches-regular');
+  const countPlayEl = document.getElementById('count-matches-playoffs');
+  if (countAllEl) countAllEl.textContent = allActiveMatches.length;
+  if (countRegEl) countRegEl.textContent = regularMatches.length;
+  if (countPlayEl) countPlayEl.textContent = playoffMatches.length;
+
+  // Actualizar estilos activos de los botones de filtro
+  const filterBtns = {
+    ALL: document.getElementById('filter-btn-matches-all'),
+    REGULAR: document.getElementById('filter-btn-matches-regular'),
+    PLAYOFFS: document.getElementById('filter-btn-matches-playoffs')
+  };
+  Object.entries(filterBtns).forEach(([key, btn]) => {
+    if (!btn) return;
+    if (key === activeMatchesFilter) {
+      btn.classList.add('btn-primary');
+      btn.classList.remove('btn-secondary');
+    } else {
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
+
+  // Renderizar bracket visual de playoffs
+  renderPlayoffsBracket(playoffMatches, regularMatches);
 
   document.getElementById('btn-generate-fixture').onclick = () => {
     if (confirm('¿Generar fixture automático Round-Robin para todos los equipos de este torneo?')) {
@@ -1282,16 +1729,36 @@ function renderMatches() {
     }
   };
 
-  container.innerHTML = activeMatches.length === 0 
-    ? '<div class="glass-card" style="grid-column: 1 / -1; text-align:center; padding:2.5rem; color:var(--text-muted);"><p style="font-size:1.1rem; margin-bottom:1rem;">No hay partidos programados para este torneo.</p><button class="btn btn-primary" onclick="store.generateAutoFixtureForActiveTournament()">✨ Generar Fixture Automático</button></div>'
-    : activeMatches.map(m => {
+  const btnStartPlayoffs = document.getElementById('btn-start-playoffs');
+  if (btnStartPlayoffs) {
+    btnStartPlayoffs.onclick = () => {
+      store.generatePlayoffsForActiveTournament();
+    };
+  }
+
+  let displayedMatches = allActiveMatches;
+  if (activeMatchesFilter === 'REGULAR') displayedMatches = regularMatches;
+  if (activeMatchesFilter === 'PLAYOFFS') displayedMatches = playoffMatches;
+
+  container.innerHTML = displayedMatches.length === 0 
+    ? `<div class="glass-card" style="grid-column: 1 / -1; text-align:center; padding:2.5rem; color:var(--text-muted);">
+        <p style="font-size:1.1rem; margin-bottom:1rem;">
+          ${activeMatchesFilter === 'PLAYOFFS' ? 'Aún no se han programado partidos de Playoffs.' : 'No hay partidos programados en esta sección.'}
+        </p>
+        ${activeMatchesFilter === 'PLAYOFFS' ? '<button class="btn btn-primary" onclick="store.generatePlayoffsForActiveTournament()">🏆 Iniciar Playoffs (4 Clasificados)</button>' : '<button class="btn btn-primary" onclick="store.generateAutoFixtureForActiveTournament()">✨ Generar Fixture Automático</button>'}
+       </div>`
+    : displayedMatches.map(m => {
       const home = store.teams.find(t => t.id === m.homeTeamId);
       const away = store.teams.find(t => t.id === m.awayTeamId);
+      const isPlayoff = (m.stage || 'REGULAR') === 'PLAYOFFS';
 
       return `
-        <div class="glass-card" style="background:var(--bg-card); padding:1.25rem; border-radius:12px; border:1px solid var(--border-color);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; border-bottom:1px solid var(--border-color); padding-bottom:0.5rem;">
-            <span class="badge badge-orange">Jornada ${m.round}</span>
+        <div class="glass-card" style="background:var(--bg-card); padding:1.25rem; border-radius:12px; border:1px solid ${isPlayoff ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-color)'}; box-shadow: ${isPlayoff ? '0 4px 20px rgba(245, 158, 11, 0.1)' : 'none'};">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; border-bottom:1px solid var(--border-color); padding-bottom:0.5rem; flex-wrap:wrap; gap:0.4rem;">
+            ${isPlayoff 
+              ? `<span class="badge" style="background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; font-weight:800; border:none;">🏆 ${m.stageRound || 'Playoffs'}</span>`
+              : `<span class="badge badge-orange">Jornada ${m.round}</span>`
+            }
             <span style="font-size:0.8rem; color:var(--text-muted);">${m.date} • ${m.time} hs</span>
             <span class="badge ${m.status === 'FINISHED' ? 'badge-win' : 'badge-pending'}">${m.status === 'FINISHED' ? 'Finalizado' : 'Programado'}</span>
           </div>
@@ -1406,6 +1873,28 @@ function renderStats() {
   const container = document.getElementById('stats-content-area');
   if (!container) return;
 
+  // Actualizar botones de fase (Fase Regular, Playoffs, Toda la Temporada)
+  const phaseBtns = {
+    REGULAR: document.getElementById('btn-stats-phase-regular'),
+    PLAYOFFS: document.getElementById('btn-stats-phase-playoffs'),
+    ALL: document.getElementById('btn-stats-phase-all')
+  };
+  Object.entries(phaseBtns).forEach(([key, btn]) => {
+    if (!btn) return;
+    if (key === activeStatsPhase) {
+      btn.classList.add('btn-primary');
+      btn.classList.remove('btn-secondary');
+    } else {
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
+
+  const phaseBadgeText = document.getElementById('stats-phase-text');
+  if (phaseBadgeText) {
+    phaseBadgeText.textContent = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
+  }
+
   // Actualizar estado activo en los botones de categoría
   document.querySelectorAll('.stats-pill').forEach(btn => {
     if (btn.dataset.cat === activeStatsCategory) {
@@ -1419,7 +1908,7 @@ function renderStats() {
     }
   });
 
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
 
   // Función para insignias de podio y posición
   const rankBadge = (idx) => {
@@ -1446,19 +1935,38 @@ function renderStats() {
     .filter(p => p.totalFouls > 0 || p.gamesPlayed > 0)
     .sort((a, b) => b.totalFouls - a.totalFouls || b.fpg - a.fpg);
 
-  // Si no hay datos registrados
+  // Si no hay datos registrados para la fase seleccionada
   if (allPlayers.length === 0) {
-    container.innerHTML = `
-      <div class="glass-card" style="text-align:center; padding:3rem 1.5rem;">
-        <div style="font-size:3rem; margin-bottom:0.75rem;">📊</div>
-        <h3 style="font-size:1.3rem; font-weight:800; margin-bottom:0.5rem;">Sin estadísticas individuales registradas</h3>
-        <p style="color:var(--text-secondary); max-width:500px; margin:0 auto 1.5rem; font-size:0.9rem;">
-          Aún no se han guardado planillas de estadísticas en los partidos de este torneo.
-        </p>
-        <button class="btn btn-primary" onclick="switchTab('matches')">
-          Ir a Partidos y abrir Consola
-        </button>
-      </div>`;
+    if (activeStatsPhase === 'PLAYOFFS') {
+      container.innerHTML = `
+        <div class="glass-card" style="text-align:center; padding:3rem 1.5rem;">
+          <div style="font-size:3rem; margin-bottom:0.75rem;">🏆</div>
+          <h3 style="font-size:1.3rem; font-weight:800; margin-bottom:0.5rem; color:#f59e0b;">Sin estadísticas de Playoffs aún</h3>
+          <p style="color:var(--text-secondary); max-width:520px; margin:0 auto 1.5rem; font-size:0.95rem;">
+            Aún no se han disputado partidos de Playoffs en este torneo. En cuanto se completen los partidos de semifinales y la final, sus números se computarán por separado aquí.
+          </p>
+          <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="setStatsPhase('REGULAR')">
+              🏀 Ver Estadísticas de Fase Regular
+            </button>
+            <button class="btn btn-secondary" onclick="switchTab('matches')">
+              Ver Partidos de Playoffs
+            </button>
+          </div>
+        </div>`;
+    } else {
+      container.innerHTML = `
+        <div class="glass-card" style="text-align:center; padding:3rem 1.5rem;">
+          <div style="font-size:3rem; margin-bottom:0.75rem;">📊</div>
+          <h3 style="font-size:1.3rem; font-weight:800; margin-bottom:0.5rem;">Sin estadísticas individuales registradas</h3>
+          <p style="color:var(--text-secondary); max-width:500px; margin:0 auto 1.5rem; font-size:0.9rem;">
+            Aún no se han guardado planillas de estadísticas en los partidos de este torneo.
+          </p>
+          <button class="btn btn-primary" onclick="switchTab('matches')">
+            Ir a Partidos y abrir Consola
+          </button>
+        </div>`;
+    }
     return;
   }
 
@@ -2152,16 +2660,18 @@ window.exportStandingsCSV = function() {
 window.exportConsolidatedStatsCSV = function() {
   const activeTourney = store.getActiveTournament();
   const tourneyName = activeTourney ? activeTourney.name : 'Torneo';
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
+  const phaseLabel = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
 
   if (allPlayers.length === 0) {
-    alert('No hay estadísticas individuales registradas para exportar.');
+    alert(`No hay estadísticas individuales registradas para ${phaseLabel}.`);
     return;
   }
 
   const lines = [];
   lines.push(['HOOPMANAGER - TABLA CONSOLIDADA GENERAL DE ESTADÍSTICAS']);
   lines.push(['Torneo', escapeCSV(tourneyName)]);
+  lines.push(['Fase', escapeCSV(phaseLabel)]);
   lines.push(['Total Jugadores Evaluados', allPlayers.length]);
   lines.push(['Fecha Exportacion', escapeCSV(new Date().toLocaleString())]);
   lines.push([]);
@@ -2187,7 +2697,7 @@ window.exportConsolidatedStatsCSV = function() {
   });
 
   const csvContent = lines.map(row => row.join(',')).join('\r\n');
-  const filename = `estadisticas_consolidadas_${cleanFilename(tourneyName)}.csv`;
+  const filename = `estadisticas_consolidadas_${activeStatsPhase.toLowerCase()}_${cleanFilename(tourneyName)}.csv`;
   downloadCSV(filename, csvContent);
 };
 
@@ -2195,10 +2705,11 @@ window.exportConsolidatedStatsCSV = function() {
 window.exportCategoryStatsCSV = function(catKey) {
   const activeTourney = store.getActiveTournament();
   const tourneyName = activeTourney ? activeTourney.name : 'Torneo';
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
+  const phaseLabel = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
 
   if (allPlayers.length === 0) {
-    alert('No hay estadísticas individuales registradas para exportar.');
+    alert(`No hay estadísticas individuales registradas para ${phaseLabel}.`);
     return;
   }
 
@@ -2249,6 +2760,7 @@ window.exportCategoryStatsCSV = function(catKey) {
   const lines = [];
   lines.push([`HOOPMANAGER - LÍDERES INDIVIDUALES: ${escapeCSV(catTitle).toUpperCase()}`]);
   lines.push(['Torneo', escapeCSV(tourneyName)]);
+  lines.push(['Fase', escapeCSV(phaseLabel)]);
   lines.push(['Categoría', escapeCSV(catTitle)]);
   lines.push(['Fecha Exportacion', escapeCSV(new Date().toLocaleString())]);
   lines.push([]);
@@ -2268,7 +2780,7 @@ window.exportCategoryStatsCSV = function(catKey) {
   });
 
   const csvContent = lines.map(row => row.join(',')).join('\r\n');
-  const filename = `estadisticas_lideres_${cleanFilename(catKey)}_${cleanFilename(tourneyName)}.csv`;
+  const filename = `estadisticas_lideres_${cleanFilename(catKey)}_${activeStatsPhase.toLowerCase()}_${cleanFilename(tourneyName)}.csv`;
   downloadCSV(filename, csvContent);
 };
 
@@ -2276,10 +2788,11 @@ window.exportCategoryStatsCSV = function(catKey) {
 window.exportAllStatsCSV = function() {
   const activeTourney = store.getActiveTournament();
   const tourneyName = activeTourney ? activeTourney.name : 'Torneo';
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
+  const phaseLabel = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
 
   if (allPlayers.length === 0) {
-    alert('No hay estadísticas registradas para exportar en este torneo.');
+    alert(`No hay estadísticas registradas para exportar en ${phaseLabel}.`);
     return;
   }
 
@@ -2288,6 +2801,7 @@ window.exportAllStatsCSV = function() {
   lines.push(['HOOPMANAGER - REPORTE COMPLETO DE TODAS LAS ESTADÍSTICAS']);
   lines.push(['============================================================']);
   lines.push(['Torneo', escapeCSV(tourneyName)]);
+  lines.push(['Fase', escapeCSV(phaseLabel)]);
   lines.push(['Fecha de Generación', escapeCSV(new Date().toLocaleString())]);
   lines.push(['Total Jugadores Evaluados', allPlayers.length]);
   lines.push([]);
@@ -2361,7 +2875,7 @@ window.exportAllStatsCSV = function() {
   });
 
   const csvContent = lines.map(row => row.join(',')).join('\r\n');
-  const filename = `todas_las_estadisticas_${cleanFilename(tourneyName)}.csv`;
+  const filename = `todas_las_estadisticas_${activeStatsPhase.toLowerCase()}_${cleanFilename(tourneyName)}.csv`;
   downloadCSV(filename, csvContent);
 };
 
@@ -3010,10 +3524,11 @@ window.exportStandingsPDF = async function() {
 window.exportStatsLeaderboardPDF = async function() {
   const activeTourney = store.getActiveTournament();
   const tourneyName = activeTourney ? activeTourney.name : 'Torneo';
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
+  const phaseLabel = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
 
   if (allPlayers.length === 0) {
-    alert('No hay estadísticas registradas para exportar en este torneo.');
+    alert(`No hay estadísticas registradas para exportar en ${phaseLabel}.`);
     return;
   }
 
@@ -3127,7 +3642,7 @@ window.exportStatsLeaderboardPDF = async function() {
         <div style="text-align:right;">
           <div style="font-size:13px; font-weight:800; color:#f8fafc;">${tourneyName}</div>
           <div style="font-size:10.5px; color:#94a3b8; font-weight:600; margin-top:2px;">
-            Top 10 Jugadores por Categoría
+            Top 10 Jugadores • Fase: <strong style="color:#f97316;">${phaseLabel}</strong>
           </div>
         </div>
       </div>
@@ -3250,7 +3765,7 @@ window.exportStatsLeaderboardPDF = async function() {
     </div>
   `;
 
-  const filename = `reporte_estadisticas_${cleanFilename(tourneyName)}.pdf`;
+  const filename = `reporte_estadisticas_${activeStatsPhase.toLowerCase()}_${cleanFilename(tourneyName)}.pdf`;
 
   const wrapper = document.createElement('div');
   wrapper.id = 'stats-pdf-export-wrapper';
@@ -3295,10 +3810,11 @@ window.exportStatsLeaderboardPDF = async function() {
 window.exportCategoryStatsPDF = async function(catKey) {
   const activeTourney = store.getActiveTournament();
   const tourneyName = activeTourney ? activeTourney.name : 'Torneo';
-  const allPlayers = store.getLeaders();
+  const allPlayers = store.getLeaders(activeStatsPhase);
+  const phaseLabel = activeStatsPhase === 'PLAYOFFS' ? 'Playoffs' : activeStatsPhase === 'ALL' ? 'Toda la Temporada' : 'Fase Regular';
 
   if (allPlayers.length === 0) {
-    alert('No hay estadísticas individuales registradas para exportar.');
+    alert(`No hay estadísticas individuales registradas para ${phaseLabel}.`);
     return;
   }
 
@@ -3404,7 +3920,7 @@ window.exportCategoryStatsPDF = async function(catKey) {
         <div style="text-align:right;">
           <div style="font-size:13px; font-weight:800; color:#f8fafc;">${tourneyName}</div>
           <div style="font-size:10.5px; color:#94a3b8; font-weight:600; margin-top:2px;">
-            Top 10 Jugadores Clasificados
+            Top 10 Jugadores • Fase: <strong style="color:${config.color};">${phaseLabel}</strong>
           </div>
         </div>
       </div>
@@ -3497,7 +4013,7 @@ window.exportCategoryStatsPDF = async function(catKey) {
     </div>
   `;
 
-  const filename = `lideres_${cleanFilename(catKey)}_${cleanFilename(tourneyName)}.pdf`;
+  const filename = `lideres_${cleanFilename(catKey)}_${activeStatsPhase.toLowerCase()}_${cleanFilename(tourneyName)}.pdf`;
 
   const wrapper = document.createElement('div');
   wrapper.id = 'category-pdf-export-wrapper';
