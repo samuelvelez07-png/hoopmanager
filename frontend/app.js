@@ -665,7 +665,7 @@ class Store {
     this.save();
   }
 
-  // Generar Playoffs en Series al Mejor de 5 (Gana 2 de 5)
+  // Generar Playoffs en Series al Mejor de 5 (Gana 3 de 5)
   async generatePlayoffsForActiveTournament() {
     const activeTeams = this.getActiveTeams();
     if (activeTeams.length < 4) {
@@ -711,7 +711,7 @@ class Store {
       }
     }
 
-    const message = `🏆 ¡Iniciar Playoffs - Series Semifinales!\n\nFormato: Serie al mejor de 5 partidos (el que gane 2 juegos clasifica a la final)\n\nCruces:\n• Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name}\n• Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name}\n\nSe programarán los 5 juegos de cada serie alternando localía.\n\n¿Deseas generar los calendarios ahora?`;
+    const message = `🏆 ¡Iniciar Playoffs - Series Semifinales!\n\nFormato: Serie al mejor de 5 partidos (el que gane 3 juegos clasifica a la final)\n\nCruces:\n• Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name}\n• Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name}\n\nSe programarán los 5 juegos de cada serie alternando localía.\n\n¿Deseas generar los calendarios ahora?`;
     if (!confirm(message)) {
       return;
     }
@@ -731,7 +731,7 @@ class Store {
       const a = isHomeA ? pairA.teamB : pairA.teamA;
       const dateStr = new Date(Date.now() + (gameIdx - 1) * 86400000).toISOString().split('T')[0];
       const timeStr = '19:00';
-      const roundLabel = `Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name} (Juego ${gameIdx}${gameIdx > 2 ? ' - Si es necesario' : ''})`;
+      const roundLabel = `Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name} (Juego ${gameIdx}${gameIdx > 3 ? ' - Si es necesario' : ''})`;
 
       const matchObj = {
         id: `match_${this.activeTournamentId}_sf_a_g${gameIdx}_${baseTimestamp}`,
@@ -772,7 +772,7 @@ class Store {
       const a = isHomeA ? pairB.teamB : pairB.teamA;
       const dateStr = new Date(Date.now() + (gameIdx - 1) * 86400000).toISOString().split('T')[0];
       const timeStr = '20:30';
-      const roundLabel = `Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name} (Juego ${gameIdx}${gameIdx > 2 ? ' - Si es necesario' : ''})`;
+      const roundLabel = `Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name} (Juego ${gameIdx}${gameIdx > 3 ? ' - Si es necesario' : ''})`;
 
       const matchObj = {
         id: `match_${this.activeTournamentId}_sf_b_g${gameIdx}_${baseTimestamp + 1}`,
@@ -836,7 +836,7 @@ class Store {
     this.save();
     activeMatchesFilter = 'PLAYOFFS';
     render();
-    showToastNotification('🏆 ¡Playoffs iniciados! Series Semifinales generadas (Al mejor de 5, gana 2).');
+    showToastNotification('🏆 ¡Playoffs iniciados! Series Semifinales generadas (Al mejor de 5, gana 3).');
   }
 
   // Programar la Gran Final con los ganadores de Semifinales
@@ -873,7 +873,7 @@ class Store {
     }
 
     if (!seriesA.isDecided || !seriesB.isDecided) {
-      alert(`Ambas series semifinales deben tener un ganador clasificado (el primero que gane 2 partidos).\n\nEstado actual:\n• ${seriesA.teamA.name} (${seriesA.winsA}) vs ${seriesA.teamB.name} (${seriesA.winsB})\n• ${seriesB.teamA.name} (${seriesB.winsA}) vs ${seriesB.teamB.name} (${seriesB.winsB})`);
+      alert(`Ambas series semifinales deben tener un ganador clasificado (el primero que gane 3 partidos).\n\nEstado actual:\n• ${seriesA.teamA.name} (${seriesA.winsA}) vs ${seriesA.teamB.name} (${seriesA.winsB})\n• ${seriesB.teamA.name} (${seriesB.winsA}) vs ${seriesB.teamB.name} (${seriesB.winsB})`);
       return;
     }
 
@@ -1622,7 +1622,7 @@ window.getSeriesStatus = function(teamA, teamB, playoffMatches = []) {
 
   let winsA = 0;
   let winsB = 0;
-  const winsNeeded = 2; // El que gane 2 juegos de 5 pasa a la final
+  const winsNeeded = 3; // El que gane 3 juegos de 5 pasa a la final
 
   seriesMatches.forEach(m => {
     if (m.status === 'FINISHED') {
@@ -1672,7 +1672,7 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
                 <h3 style="font-size:1.3rem; font-weight:800; margin:0; color:#f59e0b;">¡Fase Regular Concluida! Semifinales Listas</h3>
               </div>
               <p style="color:var(--text-secondary); margin:0; font-size:0.95rem;">
-                Series Semifinales: <strong>Caleta vs Melissa</strong> y <strong>Costa Mar vs Benjamin</strong> (Al mejor de 5 partidos. El primero que gane 2 avanza a la Gran Final).
+                Series Semifinales: <strong>Caleta vs Melissa</strong> y <strong>Costa Mar vs Benjamin</strong> (Al mejor de 5 partidos. El primero que gane 3 avanza a la Gran Final).
               </p>
             </div>
             <button class="btn btn-primary" style="font-weight:800; background:linear-gradient(135deg, #f59e0b, #d97706); border:none; box-shadow:0 4px 15px rgba(245, 158, 11, 0.4); padding:0.75rem 1.5rem;" onclick="store.generatePlayoffsForActiveTournament()">
@@ -1744,7 +1744,7 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:0.6rem; flex-wrap:wrap; gap:0.5rem;">
           <div>
             <div style="font-size:0.85rem; font-weight:800; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px;">🥊 ${title}</div>
-            <div style="font-size:0.75rem; color:var(--text-secondary);">Serie al mejor de 5 (Gana 2 partidos para clasificar)</div>
+            <div style="font-size:0.75rem; color:var(--text-secondary);">Serie al mejor de 5 (Gana 3 partidos para clasificar)</div>
           </div>
           <span class="badge ${isDecided ? 'badge-win' : 'badge-orange'}" style="font-size:0.75rem; padding:0.25rem 0.6rem; font-weight:800;">
             ${isDecided ? `🏆 ${winner.shortName} Clasificado (${winsA > winsB ? `${winsA}-${winsB}` : `${winsB}-${winsA}`})` : `En disputa (${winsA} - ${winsB})`}
@@ -1871,11 +1871,11 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
         <div style="font-size:2.2rem; margin-bottom:0.5rem; opacity:0.8;">🏆</div>
         <h4 style="font-size:1.15rem; font-weight:800; color:#f59e0b; margin:0 0 0.4rem 0;">Gran Final por el Campeonato</h4>
         <p style="color:var(--text-secondary); font-size:0.85rem; margin-bottom:0.75rem;">
-          Esperando a los ganadores de ambas series semifinales (el primero que gane 2 partidos).
+          Esperando a los ganadores de ambas series semifinales (el primero que gane 3 partidos).
         </p>
         <div style="display:inline-flex; flex-direction:column; gap:0.35rem; font-size:0.8rem; background:rgba(0,0,0,0.3); padding:0.6rem 1rem; border-radius:8px; border:1px solid rgba(255,255,255,0.05); text-align:left;">
-          <div>• Semifinal A: <strong>${seriesA ? `${seriesA.teamA.shortName} (${seriesA.winsA}) - (${seriesA.winsB}) ${seriesA.teamB.shortName}` : 'Por definir'}</strong> (Necesita 2 victorias)</div>
-          <div>• Semifinal B: <strong>${seriesB ? `${seriesB.teamA.shortName} (${seriesB.winsA}) - (${seriesB.winsB}) ${seriesB.teamB.shortName}` : 'Por definir'}</strong> (Necesita 2 victorias)</div>
+          <div>• Semifinal A: <strong>${seriesA ? `${seriesA.teamA.shortName} (${seriesA.winsA}) - (${seriesA.winsB}) ${seriesA.teamB.shortName}` : 'Por definir'}</strong> (Necesita 3 victorias)</div>
+          <div>• Semifinal B: <strong>${seriesB ? `${seriesB.teamA.shortName} (${seriesB.winsA}) - (${seriesB.winsB}) ${seriesB.teamB.shortName}` : 'Por definir'}</strong> (Necesita 3 victorias)</div>
         </div>
       </div>
     `;
@@ -1886,9 +1886,9 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.75rem;">
         <div>
           <h3 style="font-size:1.25rem; font-weight:800; margin:0; display:flex; align-items:center; gap:0.5rem; color:#f59e0b;">
-            <span>🏆</span> Cuadro de Playoffs — Series al Mejor de 5 (Gana 2)
+            <span>🏆</span> Cuadro de Playoffs — Series al Mejor de 5 (Gana 3)
           </h3>
-          <small style="color:var(--text-secondary);">Semifinal A (Caleta vs Melissa) y Semifinal B (Costa Mar vs Benjamin) • Gana 2 juegos para pasar a la Gran Final</small>
+          <small style="color:var(--text-secondary);">Semifinal A (Caleta vs Melissa) y Semifinal B (Costa Mar vs Benjamin) • Gana 3 juegos para pasar a la Gran Final</small>
         </div>
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
           ${bothDecided && !finalMatch ? `

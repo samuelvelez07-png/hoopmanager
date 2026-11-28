@@ -4,19 +4,20 @@ Este documento registra de forma cronológica todas las modificaciones, adicione
 
 ---
 
-## [2026-11-28] - Series Semifinales de Playoffs al Mejor de 5 (Gana 2): Caleta vs Melissa y Costa Mar vs Benjamin
-- **Descripción**: Se configuraron y adaptaron los cruces oficiales de Semifinales de Playoffs en series al mejor de 5 partidos (`Best-of-5`), donde el primer equipo en ganar 2 partidos clasifica a la Gran Final por el Campeonato:
+## [2026-11-28] - Series Semifinales de Playoffs al Mejor de 5 (Gana 3): Caleta vs Melissa y Costa Mar vs Benjamin
+- **Descripción**: Se configuraron y adaptaron los cruces oficiales de Semifinales de Playoffs en series al mejor de 5 partidos (`Best-of-5`), donde el primer equipo en ganar 3 partidos clasifica a la Gran Final por el Campeonato:
   1. **Emparejamientos Oficiales de Semifinales**:
      - **Semifinal A**: Caleta (CLT) vs Melissa (MLS).
      - **Semifinal B**: Costa Mar (CM) vs Benjamin (BJM).
-  2. **Formato de Serie al Mejor de 5 (Criterio: El primero que gane 2 partidos clasifica)**:
-     - Generación automática de los 5 juegos programados por cada serie (10 partidos de semifinales en total) con alternancia reglamentaria de localía (Juegos 1, 3 y 5: local el primer equipo; Juegos 2 y 4: local el segundo equipo).
-     - Función auxiliar `window.getSeriesStatus(teamA, teamB, playoffMatches)` para calcular victorias acumuladas de cada equipo en la serie (`winsA`, `winsB`), determinar si la serie está definida (`winsA >= 2 || winsB >= 2`), e identificar al clasificado (`winner`) y eliminado (`loser`).
-     - Cuando un equipo alcanza las 2 victorias requeridas, la serie se marca automáticamente como definida con distintivo verde `🏆 [EQUIPO] Clasificado (2-0 o 2-1)`.
+  2. **Formato de Serie al Mejor de 5 (Criterio: El primero que gane 3 partidos clasifica)**:
+     - Generación de los 5 juegos programados por cada serie (10 partidos de semifinales en total) con alternancia reglamentaria de localía (Juegos 1, 3 y 5: local el primer equipo; Juegos 2 y 4: local el segundo equipo).
+     - Juegos 1, 2 y 3 siempre requeridos. Juegos 4 y 5 condicionales (`Si es necesario`).
+     - Función auxiliar `window.getSeriesStatus(teamA, teamB, playoffMatches)` para calcular victorias acumuladas de cada equipo en la serie (`winsA`, `winsB`), determinar si la serie está definida (`winsA >= 3 || winsB >= 3`), e identificar al clasificado (`winner`) y eliminado (`loser`).
+     - Cuando un equipo alcanza las 3 victorias requeridas (p. ej. `3-0`, `3-1` o `3-2`), la serie se marca automáticamente como definida con distintivo verde `🏆 [EQUIPO] Clasificado`.
      - Los partidos restantes no disputados de esa serie muestran la insignia `No requerido (Serie definida)` con opacidad reducida.
   3. **Cuadro de Playoffs (Bracket) Renovado**:
      - Tarjetas independientes para **Semifinal A** y **Semifinal B** con diseño deportivo premium, marcador general de la serie en vivo, desglose de los 5 juegos con marcadores, estados y accesos directos a la planilla / consola de partido.
-     - Tarjeta central de la **Gran Final**: mientras las semifinales están en disputa muestra el progreso de victorias de cada serie; una vez definidas ambas series, muestra automáticamente a los dos finalistas clasificados y habilita el botón `⭐ Programar Gran Final Ahora` para agendar el partido definitivo por el campeonato.
+     - Tarjeta central de la **Gran Final**: mientras las semifinales están en disputa muestra el progreso de victorias de cada serie (requiere 3 triunfos); una vez definidas ambas series, muestra automáticamente a los dos finalistas clasificados y habilita el botón `⭐ Programar Gran Final Ahora` para agendar el partido definitivo por el campeonato.
   4. **Persistencia en PostgreSQL y Backend**:
      - Parámetro `replace_stage: 'PLAYOFFS'` en `POST /api/matches/batch` para reemplazar únicamente los partidos eliminatorios sin tocar la Fase Regular.
      - Ampliación de columna `stage_round VARCHAR(150)` en tabla `matches` para soportar etiquetas descriptivas de series y juegos eliminatorios.
