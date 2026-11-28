@@ -76,7 +76,8 @@ def migrate_db():
             """)
             cur.execute("""
                 ALTER TABLE matches
-                ADD COLUMN IF NOT EXISTS stage_round VARCHAR(50) DEFAULT 'Fase Regular';
+                ADD COLUMN IF NOT EXISTS stage_round VARCHAR(150) DEFAULT 'Fase Regular';
+                ALTER TABLE matches ALTER COLUMN stage_round TYPE VARCHAR(150);
             """)
             cur.execute("""
                 UPDATE matches SET stage = 'REGULAR' WHERE stage IS NULL;
@@ -537,7 +538,10 @@ class HoopManagerHandler(http.server.SimpleHTTPRequestHandler):
                 elif path == "/api/matches/batch":
                     tournament_id = payload.get("tournament_id")
                     matches = payload.get("matches", [])
-                    if payload.get("replace", False):
+                    replace_stage = payload.get("replace_stage")
+                    if replace_stage:
+                        cur.execute("DELETE FROM matches WHERE tournament_id = %s AND stage = %s;", (tournament_id, replace_stage))
+                    elif payload.get("replace", False):
                         cur.execute("DELETE FROM matches WHERE tournament_id = %s;", (tournament_id,))
 
                     inserted_ids = []

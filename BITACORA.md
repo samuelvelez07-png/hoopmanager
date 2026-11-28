@@ -4,6 +4,32 @@ Este documento registra de forma cronológica todas las modificaciones, adicione
 
 ---
 
+## [2026-11-28] - Series Semifinales de Playoffs al Mejor de 5 (Gana 2): Caleta vs Melissa y Costa Mar vs Benjamin
+- **Descripción**: Se configuraron y adaptaron los cruces oficiales de Semifinales de Playoffs en series al mejor de 5 partidos (`Best-of-5`), donde el primer equipo en ganar 2 partidos clasifica a la Gran Final por el Campeonato:
+  1. **Emparejamientos Oficiales de Semifinales**:
+     - **Semifinal A**: Caleta (CLT) vs Melissa (MLS).
+     - **Semifinal B**: Costa Mar (CM) vs Benjamin (BJM).
+  2. **Formato de Serie al Mejor de 5 (Criterio: El primero que gane 2 partidos clasifica)**:
+     - Generación automática de los 5 juegos programados por cada serie (10 partidos de semifinales en total) con alternancia reglamentaria de localía (Juegos 1, 3 y 5: local el primer equipo; Juegos 2 y 4: local el segundo equipo).
+     - Función auxiliar `window.getSeriesStatus(teamA, teamB, playoffMatches)` para calcular victorias acumuladas de cada equipo en la serie (`winsA`, `winsB`), determinar si la serie está definida (`winsA >= 2 || winsB >= 2`), e identificar al clasificado (`winner`) y eliminado (`loser`).
+     - Cuando un equipo alcanza las 2 victorias requeridas, la serie se marca automáticamente como definida con distintivo verde `🏆 [EQUIPO] Clasificado (2-0 o 2-1)`.
+     - Los partidos restantes no disputados de esa serie muestran la insignia `No requerido (Serie definida)` con opacidad reducida.
+  3. **Cuadro de Playoffs (Bracket) Renovado**:
+     - Tarjetas independientes para **Semifinal A** y **Semifinal B** con diseño deportivo premium, marcador general de la serie en vivo, desglose de los 5 juegos con marcadores, estados y accesos directos a la planilla / consola de partido.
+     - Tarjeta central de la **Gran Final**: mientras las semifinales están en disputa muestra el progreso de victorias de cada serie; una vez definidas ambas series, muestra automáticamente a los dos finalistas clasificados y habilita el botón `⭐ Programar Gran Final Ahora` para agendar el partido definitivo por el campeonato.
+  4. **Persistencia en PostgreSQL y Backend**:
+     - Parámetro `replace_stage: 'PLAYOFFS'` en `POST /api/matches/batch` para reemplazar únicamente los partidos eliminatorios sin tocar la Fase Regular.
+     - Ampliación de columna `stage_round VARCHAR(150)` en tabla `matches` para soportar etiquetas descriptivas de series y juegos eliminatorios.
+     - Los 10 partidos oficiales de semifinales quedan registrados en la base de datos PostgreSQL listos para su desarrollo en vivo.
+- **Archivos Modificados**:
+  - `[MODIFICADO]` [`backend/server.py`](file:///home/ubuntu/Documents/SM/backend/server.py) - Endpoint `batch` con `replace_stage`, soporte de columna `stage_round VARCHAR(150)`.
+  - `[MODIFICADO]` [`frontend/app.js`](file:///home/ubuntu/Documents/SM/frontend/app.js) y [`app.js`](file:///home/ubuntu/Documents/SM/app.js) - Generación de 5 juegos para Caleta vs Melissa y Costa Mar vs Benjamin, función `getSeriesStatus` (criterio 2 victorias), nuevo `renderPlayoffsBracket`, y manejo de partidos no requeridos.
+  - `[MODIFICADO]` [`frontend/index.html`](file:///home/ubuntu/Documents/SM/frontend/index.html) e [`index.html`](file:///home/ubuntu/Documents/SM/index.html) - Actualización de etiquetas a "Series Mejor de 5".
+  - `[MODIFICADO]` [`BITACORA.md`](file:///home/ubuntu/Documents/SM/BITACORA.md) - Registro cronológico del cambio.
+- **Estado de Verificación**: Validación completa con Chromium headless CDP (`test_series_win_flow.py`) verificando generación de 10 encuentros, simulación de victorias, marcado de clasificación al llegar a 2 triunfos, inactivación de partidos no requeridos, y programación exitosa de la Gran Final.
+
+---
+
 ## [2026-11-28] - Inicio de Playoffs (4 Clasificados) y Separación de Estadísticas (Regular vs Playoffs)
 - **Descripción**: Se implementó el sistema completo para concluir la Fase Regular y dar inicio a la fase de Playoffs eliminatoria con los 4 mejores equipos clasificados, asegurando la separación estricta de estadísticas y posiciones:
   1. **Inicio de Playoffs con 4 Clasificados (`Final Four`)**:
