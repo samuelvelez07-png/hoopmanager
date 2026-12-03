@@ -665,7 +665,7 @@ class Store {
     this.save();
   }
 
-  // Generar Playoffs en Series al Mejor de 5 (Gana 3 de 5)
+  // Generar Playoffs: Semifinales al mejor de 3 (gana 2)
   async generatePlayoffsForActiveTournament() {
     const activeTeams = this.getActiveTeams();
     if (activeTeams.length < 4) {
@@ -711,7 +711,7 @@ class Store {
       }
     }
 
-    const message = `🏆 ¡Iniciar Playoffs - Series Semifinales!\n\nFormato: Serie al mejor de 5 partidos (el que gane 3 juegos clasifica a la final)\n\nCruces:\n• Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name}\n• Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name}\n\nSe programarán los 5 juegos de cada serie alternando localía.\n\n¿Deseas generar los calendarios ahora?`;
+    const message = `🏆 ¡Iniciar Playoffs - Series Semifinales!\n\nFormato: Serie al mejor de 3 partidos (el que gane 2 juegos clasifica a la final)\n\nCruces:\n• Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name}\n• Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name}\n\nSe programarán los 3 juegos de cada serie alternando localía.\n\n¿Deseas generar los calendarios ahora?`;
     if (!confirm(message)) {
       return;
     }
@@ -725,13 +725,13 @@ class Store {
     const baseTimestamp = Date.now();
 
     // Generar 5 juegos para Serie A (Caleta vs Melissa)
-    for (let gameIdx = 1; gameIdx <= 5; gameIdx++) {
+    for (let gameIdx = 1; gameIdx <= 3; gameIdx++) {
       const isHomeA = gameIdx % 2 !== 0; // J1, J3, J5: teamA local; J2, J4: teamB local
       const h = isHomeA ? pairA.teamA : pairA.teamB;
       const a = isHomeA ? pairA.teamB : pairA.teamA;
       const dateStr = new Date(Date.now() + (gameIdx - 1) * 86400000).toISOString().split('T')[0];
       const timeStr = '19:00';
-      const roundLabel = `Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name} (Juego ${gameIdx}${gameIdx > 3 ? ' - Si es necesario' : ''})`;
+      const roundLabel = `Semifinal A: ${pairA.teamA.name} vs ${pairA.teamB.name} (Juego ${gameIdx}${gameIdx > 2 ? ' - Si es necesario' : ''})`;
 
       const matchObj = {
         id: `match_${this.activeTournamentId}_sf_a_g${gameIdx}_${baseTimestamp}`,
@@ -766,13 +766,13 @@ class Store {
     }
 
     // Generar 5 juegos para Serie B (Costa Mar vs Benjamin)
-    for (let gameIdx = 1; gameIdx <= 5; gameIdx++) {
+    for (let gameIdx = 1; gameIdx <= 3; gameIdx++) {
       const isHomeA = gameIdx % 2 !== 0; // J1, J3, J5: teamA local; J2, J4: teamB local
       const h = isHomeA ? pairB.teamA : pairB.teamB;
       const a = isHomeA ? pairB.teamB : pairB.teamA;
       const dateStr = new Date(Date.now() + (gameIdx - 1) * 86400000).toISOString().split('T')[0];
       const timeStr = '20:30';
-      const roundLabel = `Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name} (Juego ${gameIdx}${gameIdx > 3 ? ' - Si es necesario' : ''})`;
+      const roundLabel = `Semifinal B: ${pairB.teamA.name} vs ${pairB.teamB.name} (Juego ${gameIdx}${gameIdx > 2 ? ' - Si es necesario' : ''})`;
 
       const matchObj = {
         id: `match_${this.activeTournamentId}_sf_b_g${gameIdx}_${baseTimestamp + 1}`,
@@ -873,7 +873,7 @@ class Store {
     }
 
     if (!seriesA.isDecided || !seriesB.isDecided) {
-      alert(`Ambas series semifinales deben tener un ganador clasificado (el primero que gane 3 partidos).\n\nEstado actual:\n• ${seriesA.teamA.name} (${seriesA.winsA}) vs ${seriesA.teamB.name} (${seriesA.winsB})\n• ${seriesB.teamA.name} (${seriesB.winsA}) vs ${seriesB.teamB.name} (${seriesB.winsB})`);
+      alert(`Ambas series semifinales deben tener un ganador clasificado (el primero que gane 2 partidos).\n\nEstado actual:\n• ${seriesA.teamA.name} (${seriesA.winsA}) vs ${seriesA.teamB.name} (${seriesA.winsB})\n• ${seriesB.teamA.name} (${seriesB.winsA}) vs ${seriesB.teamB.name} (${seriesB.winsB})`);
       return;
     }
 
@@ -882,61 +882,56 @@ class Store {
 
     const existingFinal = playoffMatches.find(m => (m.stageRound || '').includes('Gran Final'));
     if (existingFinal) {
-      alert('La Gran Final ya se encuentra programada.');
+      alert('La Serie Final ya se encuentra programada.');
       return;
     }
 
-    const finalRound = Math.max(...playoffMatches.map(m => m.round || 1)) + 1;
-    const dateStr = new Date(Date.now() + 86400000 * 5).toISOString().split('T')[0];
+    // Localía para el mejor ubicado en fase regular
+    const std = this.getStandings('REGULAR');
+    const rankOf = t => { const i = std.findIndex(s => s.teamId === t.id); return i < 0 ? 99 : i; };
+    const [fA, fB] = rankOf(w1) <= rankOf(w2) ? [w1, w2] : [w2, w1];
 
-    const finalMatch = {
-      id: `match_${this.activeTournamentId}_playoff_final_${Date.now()}`,
-      tournamentId: this.activeTournamentId,
-      round: finalRound,
-      homeTeamId: w1.id,
-      awayTeamId: w2.id,
-      homeScore: 0,
-      awayScore: 0,
-      quarters: { q1: { home: 0, away: 0 }, q2: { home: 0, away: 0 }, q3: { home: 0, away: 0 }, q4: { home: 0, away: 0 }, ot: { home: 0, away: 0 } },
-      status: 'SCHEDULED',
-      date: dateStr,
-      time: '20:00',
-      venue: 'Cancha Principal - Gran Final',
-      stage: 'PLAYOFFS',
-      stageRound: `Gran Final por el Campeonato: ${w1.name} vs ${w2.name}`
-    };
+    const baseRound = Math.max(...playoffMatches.map(m => m.round || 1)) + 1;
+    const generated = [];
+    const payload = [];
+    for (let g = 1; g <= 5; g++) {
+      const h = g % 2 !== 0 ? fA : fB;
+      const a = g % 2 !== 0 ? fB : fA;
+      const dateStr = new Date(Date.now() + 86400000 * (g - 1)).toISOString().split('T')[0];
+      const label = `Gran Final: ${fA.name} vs ${fB.name} (Juego ${g}${g > 3 ? ' - Si es necesario' : ''})`;
+      const m = {
+        id: `match_${this.activeTournamentId}_final_g${g}_${Date.now()}`,
+        tournamentId: this.activeTournamentId,
+        round: baseRound + g - 1,
+        homeTeamId: h.id, awayTeamId: a.id, homeScore: 0, awayScore: 0,
+        quarters: { q1: { home: 0, away: 0 }, q2: { home: 0, away: 0 }, q3: { home: 0, away: 0 }, q4: { home: 0, away: 0 }, ot: { home: 0, away: 0 } },
+        status: 'SCHEDULED', date: dateStr, time: '20:00', venue: 'Cancha Principal - Gran Final',
+        stage: 'PLAYOFFS', stageRound: label
+      };
+      generated.push(m);
+      if (h.dbId && a.dbId) payload.push({ round: m.round, home_team_id: h.dbId, away_team_id: a.dbId, date: dateStr, time: '20:00', venue: m.venue, stage: 'PLAYOFFS', stage_round: label });
+    }
 
-    if (w1?.dbId && w2?.dbId) {
+    if (payload.length === generated.length) {
       try {
-        const res = await fetch('/api/matches', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tournament_id: this.activeTournamentId,
-            round: finalMatch.round,
-            home_team_id: w1.dbId,
-            away_team_id: w2.dbId,
-            date: finalMatch.date,
-            time: finalMatch.time,
-            venue: finalMatch.venue,
-            stage: finalMatch.stage,
-            stage_round: finalMatch.stageRound
-          })
+        const res = await fetch('/api/matches/batch', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tournament_id: this.activeTournamentId, matches: payload })
         });
         if (res.ok) {
           const data = await res.json();
-          finalMatch.dbId = data.id;
+          (data.inserted_ids || []).forEach((id, i) => { if (generated[i]) generated[i].dbId = id; });
         }
       } catch (e) {
-        console.log('Error creating Final match in PostgreSQL:', e);
+        console.log('Error creating Final series in PostgreSQL:', e);
       }
     }
 
-    this.matches.push(finalMatch);
+    this.matches.push(...generated);
     this.save();
     activeMatchesFilter = 'PLAYOFFS';
     render();
-    showToastNotification(`🏆 ¡Gran Final Programada: ${w1.name} vs ${w2.name}!`);
+    showToastNotification(`🏆 ¡Serie Final Programada (mejor de 5): ${fA.name} vs ${fB.name}!`);
   }
 }
 
@@ -1607,11 +1602,12 @@ function renderStandings() {
   }
 }
 
-window.getSeriesStatus = function(teamA, teamB, playoffMatches = []) {
+window.getSeriesStatus = function(teamA, teamB, playoffMatches = [], opts = {}) {
   if (!teamA || !teamB) return null;
   const seriesMatches = playoffMatches.filter(m => 
-    (m.homeTeamId === teamA.id && m.awayTeamId === teamB.id) ||
-    (m.homeTeamId === teamB.id && m.awayTeamId === teamA.id)
+    ((m.homeTeamId === teamA.id && m.awayTeamId === teamB.id) ||
+    (m.homeTeamId === teamB.id && m.awayTeamId === teamA.id)) &&
+    ((m.stageRound || '').includes('Gran Final') === !!opts.final)
   );
 
   seriesMatches.sort((a, b) => {
@@ -1622,7 +1618,8 @@ window.getSeriesStatus = function(teamA, teamB, playoffMatches = []) {
 
   let winsA = 0;
   let winsB = 0;
-  const winsNeeded = 3; // El que gane 3 juegos de 5 pasa a la final
+  const isFinal = !!opts.final;
+  const winsNeeded = isFinal ? 3 : 2; // Semis: gana 2 de 3 · Final: gana 3 de 5
 
   seriesMatches.forEach(m => {
     if (m.status === 'FINISHED') {
@@ -1646,7 +1643,7 @@ window.getSeriesStatus = function(teamA, teamB, playoffMatches = []) {
     winsA,
     winsB,
     winsNeeded,
-    totalGames: 5,
+    totalGames: isFinal ? 5 : 3,
     isDecided,
     winner,
     loser,
@@ -1672,7 +1669,7 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
                 <h3 style="font-size:1.3rem; font-weight:800; margin:0; color:#f59e0b;">¡Fase Regular Concluida! Semifinales Listas</h3>
               </div>
               <p style="color:var(--text-secondary); margin:0; font-size:0.95rem;">
-                Series Semifinales: <strong>Caleta vs Melissa</strong> y <strong>Costa Mar vs Benjamin</strong> (Al mejor de 5 partidos. El primero que gane 3 avanza a la Gran Final).
+                Series Semifinales: <strong>Caleta vs Melissa</strong> y <strong>Costa Mar vs Benjamin</strong> (Al mejor de 3 partidos. El primero que gane 2 avanza a la Gran Final).
               </p>
             </div>
             <button class="btn btn-primary" style="font-weight:800; background:linear-gradient(135deg, #f59e0b, #d97706); border:none; box-shadow:0 4px 15px rgba(245, 158, 11, 0.4); padding:0.75rem 1.5rem;" onclick="store.generatePlayoffsForActiveTournament()">
@@ -1726,8 +1723,10 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
 
   const finalMatch = playoffMatches.find(m => (m.stageRound || '').includes('Gran Final')) || null;
   const bothDecided = seriesA?.isDecided && seriesB?.isDecided;
+  const finalSeries = (finalMatch && bothDecided) ? window.getSeriesStatus(seriesA.winner, seriesB.winner, playoffMatches, { final: true }) : null;
 
   const renderSeriesCard = (series, title) => {
+    const isFinalCard = !!(series && series.winsNeeded === 3);
     if (!series || !series.teamA || !series.teamB) {
       return `
         <div style="background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(148, 163, 184, 0.3); border-radius: 12px; padding: 1.25rem; text-align: center;">
@@ -1743,11 +1742,11 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
       <div class="glass-card" style="background: rgba(15, 23, 42, 0.85); border: 2px solid ${isDecided ? '#10b981' : 'rgba(245, 158, 11, 0.4)'}; border-radius: 12px; padding: 1.2rem; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:0.6rem; flex-wrap:wrap; gap:0.5rem;">
           <div>
-            <div style="font-size:0.85rem; font-weight:800; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px;">🥊 ${title}</div>
-            <div style="font-size:0.75rem; color:var(--text-secondary);">Serie al mejor de 5 (Gana 3 partidos para clasificar)</div>
+            <div style="font-size:0.85rem; font-weight:800; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px;">${isFinalCard ? '👑' : '🥊'} ${title}</div>
+            <div style="font-size:0.75rem; color:var(--text-secondary);">${isFinalCard ? 'Serie al mejor de 5 (Gana 3 partidos para coronarse campeón)' : 'Serie al mejor de 3 (Gana 2 partidos para clasificar)'}</div>
           </div>
           <span class="badge ${isDecided ? 'badge-win' : 'badge-orange'}" style="font-size:0.75rem; padding:0.25rem 0.6rem; font-weight:800;">
-            ${isDecided ? `🏆 ${winner.shortName} Clasificado (${winsA > winsB ? `${winsA}-${winsB}` : `${winsB}-${winsA}`})` : `En disputa (${winsA} - ${winsB})`}
+            ${isDecided ? `🏆 ${winner.shortName} ${isFinalCard ? "¡CAMPEÓN!" : "Clasificado"} (${winsA > winsB ? `${winsA}-${winsB}` : `${winsB}-${winsA}`})` : `En disputa (${winsA} - ${winsB})`}
           </span>
         </div>
 
@@ -1810,6 +1809,9 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
   };
 
   const renderFinalCard = () => {
+    if (finalSeries) {
+      return renderSeriesCard(finalSeries, `Gran Final: ${finalSeries.teamA.name} vs ${finalSeries.teamB.name}`);
+    }
     if (finalMatch) {
       const h = store.teams.find(t => t.id === finalMatch.homeTeamId);
       const a = store.teams.find(t => t.id === finalMatch.awayTeamId);
@@ -1871,7 +1873,7 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
         <div style="font-size:2.2rem; margin-bottom:0.5rem; opacity:0.8;">🏆</div>
         <h4 style="font-size:1.15rem; font-weight:800; color:#f59e0b; margin:0 0 0.4rem 0;">Gran Final por el Campeonato</h4>
         <p style="color:var(--text-secondary); font-size:0.85rem; margin-bottom:0.75rem;">
-          Esperando a los ganadores de ambas series semifinales (el primero que gane 3 partidos).
+          Esperando a los ganadores de ambas series semifinales (el primero que gane 2 partidos).
         </p>
         <div style="display:inline-flex; flex-direction:column; gap:0.35rem; font-size:0.8rem; background:rgba(0,0,0,0.3); padding:0.6rem 1rem; border-radius:8px; border:1px solid rgba(255,255,255,0.05); text-align:left;">
           <div>• Semifinal A: <strong>${seriesA ? `${seriesA.teamA.shortName} (${seriesA.winsA}) - (${seriesA.winsB}) ${seriesA.teamB.shortName}` : 'Por definir'}</strong> (Necesita 3 victorias)</div>
@@ -1886,9 +1888,9 @@ function renderPlayoffsBracket(playoffMatches, regularMatches) {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.75rem;">
         <div>
           <h3 style="font-size:1.25rem; font-weight:800; margin:0; display:flex; align-items:center; gap:0.5rem; color:#f59e0b;">
-            <span>🏆</span> Cuadro de Playoffs — Series al Mejor de 5 (Gana 3)
+            <span>🏆</span> Cuadro de Playoffs — Semis al mejor de 3 · Final al mejor de 5
           </h3>
-          <small style="color:var(--text-secondary);">Semifinal A (Caleta vs Melissa) y Semifinal B (Costa Mar vs Benjamin) • Gana 3 juegos para pasar a la Gran Final</small>
+          <small style="color:var(--text-secondary);">Semifinal A (Caleta vs Melissa) y Semifinal B (Costa Mar vs Benjamin) • Semis: gana 2 de 3 · Final: gana 3 de 5 para coronarse campeón</small>
         </div>
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
           ${bothDecided && !finalMatch ? `
@@ -1976,7 +1978,7 @@ function renderMatches() {
         <p style="font-size:1.1rem; margin-bottom:1rem;">
           ${activeMatchesFilter === 'PLAYOFFS' ? 'Aún no se han programado partidos de Playoffs.' : 'No hay partidos programados en esta sección.'}
         </p>
-        ${activeMatchesFilter === 'PLAYOFFS' ? '<button class="btn btn-primary" onclick="store.generatePlayoffsForActiveTournament()">🏆 Iniciar Playoffs (Series Mejor de 5)</button>' : '<button class="btn btn-primary" onclick="store.generateAutoFixtureForActiveTournament()">✨ Generar Fixture Automático</button>'}
+        ${activeMatchesFilter === 'PLAYOFFS' ? '<button class="btn btn-primary" onclick="store.generatePlayoffsForActiveTournament()">🏆 Iniciar Playoffs (Semis mejor de 3)</button>' : '<button class="btn btn-primary" onclick="store.generateAutoFixtureForActiveTournament()">✨ Generar Fixture Automático</button>'}
        </div>`
     : displayedMatches.map(m => {
       const home = store.teams.find(t => t.id === m.homeTeamId);
@@ -1984,7 +1986,7 @@ function renderMatches() {
       const isPlayoff = (m.stage || 'REGULAR') === 'PLAYOFFS';
       let isPlayoffUnneeded = false;
       if (isPlayoff && m.status !== 'FINISHED') {
-        const sStatus = window.getSeriesStatus(home, away, playoffMatches);
+        const sStatus = window.getSeriesStatus(home, away, playoffMatches, { final: (m.stageRound || '').includes('Gran Final') });
         if (sStatus && sStatus.isDecided) {
           isPlayoffUnneeded = true;
         }

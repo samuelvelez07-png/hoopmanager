@@ -4,6 +4,13 @@ Este documento registra de forma cronológica todas las modificaciones, adicione
 
 ---
 
+## [2026-12-03] - Ajuste de formato: Semifinales al mejor de 3 (gana 2) y Gran Final al mejor de 5 (gana 3)
+- Semifinales: 3 juegos, clasifica quien gane 2. Final: 5 juegos, campeón quien gane 3 (localía para el mejor de fase regular).
+- `getSeriesStatus` acepta `{ final: true }` y separa juegos de semis y final. La Gran Final se muestra como serie con insignia de campeón.
+- Con los resultados ya cargados: Melissa vence 2-0 a Caleta y Costa Mar vence 2-1 a Benjamin. Se eliminaron los juegos de semis no necesarios y se programaron los 5 juegos de la Final Costa Mar vs Melissa en PostgreSQL.
+
+---
+
 ## [2026-11-28] - Series Semifinales de Playoffs al Mejor de 5 (Gana 3): Caleta vs Melissa y Costa Mar vs Benjamin
 - **Descripción**: Se configuraron y adaptaron los cruces oficiales de Semifinales de Playoffs en series al mejor de 5 partidos (`Best-of-5`), donde el primer equipo en ganar 3 partidos clasifica a la Gran Final por el Campeonato:
   1. **Emparejamientos Oficiales de Semifinales**:
